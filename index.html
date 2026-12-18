@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1e3a5f">
+  <meta name="description"
+    content="Checklist de Inspeção de Veículos da Frota — PWA offline-first com fotos e assinaturas digitais.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Checklist Frota">
+
+  <title>Checklist de Veículos da Frota</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: {
+              50: '#f0f5ff', 100: '#e0ebff', 200: '#c7d9f7',
+              300: '#96b8e8', 400: '#6294d9', 500: '#3b72c4',
+              600: '#2a5ba4', 700: '#1e3a5f', 800: '#162c48', 900: '#0f1f33'
+            },
+            accent: { 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="bg-gray-100 min-h-screen flex flex-col">
+
+  <!-- ===== SYNC BANNER ===== -->
+  <div id="sync-banner"
+    class="hidden bg-amber-500 text-white text-center py-2 px-4 text-sm font-semibold z-50 relative">
+    <span id="sync-message">Sem conexão — dados serão salvos localmente</span>
+    <span id="sync-count" class="sync-badge pending ml-2 hidden">0 pendente(s)</span>
+    <button id="btn-sync-now"
+      class="ml-3 bg-white text-amber-700 px-3 py-1 rounded-md text-xs font-bold hover:bg-amber-50 transition hidden">
+      Sincronizar Agora
+    </button>
+    <button id="btn-clear-pending"
+      class="ml-2 bg-red-600 text-white px-3 py-1 rounded-md text-xs font-bold hover:bg-red-700 transition hidden">
+      Excluir Pendente(s)
+    </button>
+  </div>
+
+  <!-- ===== HEADER ===== -->
+  <header class="bg-primary-700 text-white shadow-lg sticky top-0 z-40">
+    <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div>
+          <h1 class="text-base font-bold leading-tight">Checklist de Veículos</h1>
+          <p class="text-primary-200 text-xs">Inspeção e controle da frota</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="online-indicator" class="w-3 h-3 rounded-full bg-green-400 inline-block online" title="Online"></span>
+        <button id="btn-install"
+          class="hidden bg-accent-500 hover:bg-accent-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition shadow">
+          Instalar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== PROGRESS BAR ===== -->
+  <div id="progress-container" class="bg-white shadow-sm border-b sticky top-[60px] z-30">
+    <div class="max-w-2xl mx-auto px-4 py-3">
+      <!-- Step indicators (renderizados pelo JS) -->
+      <div id="step-indicators" class="flex items-start justify-between mb-3"></div>
+      <!-- Barra de progresso -->
+      <div class="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+        <div id="progress-fill" class="bg-primary-600 h-2 rounded-full transition-all duration-500 ease-out"
+          style="width: 25%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MAIN CONTENT ===== -->
+  <main class="flex-1 max-w-2xl mx-auto w-full px-4 py-5 pb-28">
+    <form id="checklist-form" novalidate autocomplete="off">
+      <div id="step-1" class="form-step"></div>
+      <div id="step-2" class="form-step hidden"></div>
+      <div id="step-3" class="form-step hidden"></div>
+      <div id="step-4" class="form-step hidden"></div>
+    </form>
+  </main>
+
+  <!-- ===== BOTTOM NAVIGATION ===== -->
+  <nav id="form-navigation"
+    class="bg-white/95 backdrop-blur-sm border-t border-gray-200 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] fixed bottom-0 left-0 right-0 z-40">
+    <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <button type="button" id="btn-prev"
+        class="flex items-center gap-1.5 px-4 py-2.5 bg-gray-100 text-gray-600 rounded-xl font-semibold text-sm hover:bg-gray-200 active:scale-[0.97] transition disabled:opacity-30 disabled:pointer-events-none"
+        disabled>
+        ← Anterior
+      </button>
+      <span id="step-counter" class="text-xs text-gray-400 font-semibold tabular-nums">1 / 4</span>
+      <button type="button" id="btn-next"
+        class="flex items-center gap-1.5 px-5 py-2.5 bg-primary-600 text-white rounded-xl font-semibold text-sm hover:bg-primary-700 active:scale-[0.97] transition shadow-md">
+        Próximo →
+      </button>
+      <button type="button" id="btn-submit"
+        class="hidden items-center gap-1.5 px-5 py-2.5 bg-green-600 text-white rounded-xl font-bold text-sm hover:bg-green-700 active:scale-[0.97] transition shadow-md">
+        Enviar Checklist
+      </button>
+    </div>
+  </nav>
+
+  <!-- ===== TOAST CONTAINER ===== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===== LOADING OVERLAY ===== -->
+  <div id="loading-overlay" class="hidden fixed inset-0 bg-black/60 z-[70] flex items-center justify-center">
+    <div class="bg-white rounded-2xl p-8 text-center shadow-2xl max-w-xs mx-4 animate-[fadeSlideIn_0.3s_ease-out]">
+      <div class="animate-spin w-14 h-14 border-4 border-primary-200 border-t-primary-600 rounded-full mx-auto mb-5">
+      </div>
+      <p id="loading-message" class="text-gray-700 font-semibold text-sm">Enviando checklist...</p>
+      <p class="text-gray-400 text-xs mt-1">Aguarde, isso pode levar alguns segundos.</p>
+    </div>
+  </div>
+
+  <!-- ===== SUCCESS MODAL ===== -->
+  <div id="success-modal" class="hidden fixed inset-0 bg-black/60 z-[70] flex items-center justify-center">
+    <div class="bg-white rounded-2xl p-8 text-center shadow-2xl max-w-sm mx-4 animate-[fadeSlideIn_0.3s_ease-out]">
+      <h2 class="text-xl font-bold text-gray-800 mb-2">Checklist Enviado!</h2>
+      <p class="text-gray-500 text-sm mb-6">O relatório foi registrado e enviado por e-mail com sucesso.</p>
+      <div class="flex flex-col gap-3">
+        <button id="btn-download-pdf" type="button"
+          class="px-6 py-2.5 bg-primary-600 text-white rounded-xl font-semibold text-sm hover:bg-primary-700 transition shadow-md">
+          Baixar PDF
+        </button>
+        <button id="btn-new-checklist" type="button"
+          class="px-6 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-semibold text-sm hover:bg-gray-200 transition">
+          Novo Checklist
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="app.js"></script>
+
+</body>
+
+</html>
